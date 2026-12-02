@@ -2,6 +2,8 @@
 
 An AI-powered waste classification application for uploaded or camera-captured images. A fine-tuned MobileNetV2 model identifies six waste categories through a FastAPI backend and a React dashboard.
 
+[Model training notebook and dataset documentation](https://github.com/ulugbek-lab/VisualSortAi) · [Developer portfolio](https://chris-portfolio-iota.vercel.app)
+
 ## Features
 
 - Image upload, drag and drop, preview, and input validation.
@@ -104,16 +106,14 @@ visualsort-ai/
 
 ### 1. Clone Repository
 
-Replace the placeholder URL with this repository's actual GitHub URL:
-
 ```bash
-git clone https://github.com/YOUR_USERNAME/visualsort-ai.git
-cd visualsort-ai
+git clone https://github.com/ulugbek-lab/VisualSortAi-Application.git
+cd VisualSortAi-Application
 ```
 
 ### 2. Backend Setup
 
-Run from the project root so the backend can locate the model file:
+Run from the project root; the backend resolves the checkpoint relative to `app.py`:
 
 ```bash
 python3 -m venv venv
@@ -170,7 +170,7 @@ Illustrative response; values depend on the image and model:
 }
 ```
 
-Confidence is a percentage. The backend returns the **top three**, including the winning class; it does not return all six probabilities. Display settings can hide alternatives without changing the saved response. The frontend accepts image MIME types and limits files to 10 MB; these are frontend checks, not backend upload limits. Invalid image bytes are not currently handled with a custom API error response.
+Confidence is a percentage. The backend returns the **top three**, including the winning class; it does not return all six probabilities. Display settings can hide alternatives without changing the saved response. The frontend accepts image MIME types and limits files to 10 MB. The backend reads at most 10 MiB plus one byte from the uploaded file, rejects larger files and images over 25 million pixels with HTTP 413, and rejects empty or invalid image data with HTTP 422. This application-level check does not replace an upstream HTTP request-body limit. Image decoding and model inference run in a worker thread.
 
 ## Model
 
@@ -180,7 +180,7 @@ Confidence is a percentage. The backend returns the **top three**, including the
 - **Inference:** evaluation mode, gradients disabled, softmax over six logits, top-three selection.
 - **Weights:** loaded from `visualsort_ai.pth`.
 
-The project author's training setup used ImageNet-pretrained weights, a custom waste image dataset, `CrossEntropyLoss`, and the Adam optimizer. Training scripts/notebooks and the training dataset are **not included here**, so this checkout supports inference, not reproduction of training. Dataset size, measured accuracy, and training duration are not documented.
+The project author's training setup used ImageNet-pretrained weights, a custom waste image dataset, `CrossEntropyLoss`, and the Adam optimizer. The [separate training notebook](https://github.com/ulugbek-lab/VisualSortAi/blob/main/VisualSortAi.ipynb) records 4,000 discovered images, a random 3,200/800 training/validation split, batch size 32, learning rate 0.001 and ten configured epochs. The dataset and saved epoch metrics are unavailable here; final validation accuracy, completed epochs and checkpoint provenance are not independently established. The training repository documents the six-class mapping and evaluation limitations.
 
 The current weight file is **9,168,395 bytes (about 8.74 MiB)**, suitable for regular Git storage. Git LFS is optional for this file; consider LFS or release assets if future models grow or are updated frequently. See [GitHub's file-size guidance](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github). Keep the file at the documented location if distributing weights separately.
 
@@ -218,15 +218,15 @@ For manual testing, exercise upload validation, camera capture/cancel/denied per
 
 ## Screenshots
 
-<!-- Add repository-relative screenshots of Classify, History, and Analytics here when available. -->
+Screenshots are not currently included in this README.
 
 ## Limitations
 
 - Predictions depend on training data quality and may fail on unfamiliar images or multiple items.
 - Confidence expresses model certainty, not guaranteed correctness or authoritative recycling guidance.
 - History and settings are browser-local; clearing site data removes them.
-- This is a local inference demo; authentication, server-side history, and production upload hardening are not implemented.
-- Production hosting needs frontend route fallback to `index.html` and an `/api/*` proxy to FastAPI with `/api` removed. Vite's development proxy does not apply to static hosting or `npm run preview`.
+- This is an inference portfolio application; authentication and server-side history are not implemented. Application-level upload checks are present, but public hosting also needs request-body limits, rate limiting and resource/concurrency controls.
+- Production hosting needs frontend route fallback to `index.html` and an `/api/*` proxy to FastAPI with `/api` removed. The repository includes a Vercel rewrite configuration; its target service availability has not been verified. Vite's development proxy does not apply to static hosting or `npm run preview`.
 
 ## Future Improvements
 
