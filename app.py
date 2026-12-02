@@ -1,11 +1,13 @@
 import io
+from pathlib import Path
+from starlette.concurrency import run_in_threadpool
 
 import torch
 import torch.nn as nn
 import torchvision.transforms as transforms
 
-from fastapi import FastAPI, UploadFile, File
-from PIL import Image
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from PIL import Image, UnidentifiedImageError
 from torchvision.models import mobilenet_v2
 
 
@@ -22,6 +24,9 @@ CLASSES = [
 ]
 
 NUM_CLASSES = len(CLASSES)
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
+MODEL_PATH = Path(__file__).resolve().parent / "visualsort_ai.pth"
 
 
 device = torch.device(
@@ -52,8 +57,9 @@ model.classifier[1] = nn.Linear(
 # Load our trained weights
 model.load_state_dict(
     torch.load(
-        "visualsort_ai.pth",
-        map_location=device
+        MODEL_PATH,
+        map_location=device,
+        weights_only=True
     )
 )
 
@@ -71,11 +77,29 @@ def root():
 @app.post("/predict")
 async def predict(file: UploadFile = File(...)):
 
-    image_bytes = await file.read()
+    try:
+        image_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
 
-    image = Image.open(
-        io.BytesIO(image_bytes)
-    ).convert("RGB")
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MiB limit")
+    if not image_bytes:
+        raise HTTPException(status_code=422, detail="Image is empty")
+
+    return await run_in_threadpool(classify_image, image_bytes, file.filename)
+
+
+def classify_image(image_bytes: bytes, filename: str | None):
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(status_code=413, detail="Image dimensions exceed the pixel limit")
+            image = source.convert("RGB")
+    except Image.DecompressionBombError:
+        raise HTTPException(status_code=413, detail="Image dimensions exceed the pixel limit")
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=422, detail="Invalid or unsupported image")
 
     image_tensor = (
         transform(image)
@@ -113,7 +137,7 @@ async def predict(file: UploadFile = File(...)):
         })
 
     return {
-        "filename": file.filename,
+        "filename": filename,
         "prediction": predictions[0],
         "top_predictions": predictions
     }
